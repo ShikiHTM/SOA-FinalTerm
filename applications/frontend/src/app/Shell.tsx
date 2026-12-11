@@ -66,15 +66,15 @@ export function Shell({
     return (
         <div>
             <header className="top">
-                <Link className="brand" to="/" aria-label="LMS - Home">
+                <Link className="brand" to="/" aria-label="Quizzible - Home">
                     <span className="brand-icon">
                         <BookOpen size={19} strokeWidth={2.2} />
                     </span>
                     <span className="brand-name">
-                        lms<span>.</span>
+                        quizzible<span>.</span>
                     </span>
                 </Link>
-                <span className="top-subtitle">Learning Workspace</span>
+                <span className="top-subtitle">Contest & Assessment</span>
                 <div className="top-right">
                     <ThemeToggle theme={theme} onToggle={onToggleTheme} />
                     <Link

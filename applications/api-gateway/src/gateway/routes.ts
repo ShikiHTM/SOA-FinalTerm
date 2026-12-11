@@ -461,6 +461,14 @@ const GATEWAY_ROUTES: GatewayRoute[] = [
         upstreamPath: (c): string => `/api/v1/internal/contests/${param(c, "id")}/participation`
     },
     {
+        method: "GET",
+        path: "/contests/:id/statistics",
+        service: "submission",
+        auth: "required",
+        upstreamPath: (c): string =>
+            `/api/v1/internal/submissions/contests/${param(c, "id")}/statistics`
+    },
+    {
         method: "POST",
         path: "/submissions",
         service: "submission",
@@ -503,14 +511,14 @@ const GATEWAY_ROUTES: GatewayRoute[] = [
         path: "/notifications",
         service: "notification",
         auth: "required",
-        upstreamPath: (): string => "/notifications"
+        upstreamPath: (): string => "/api/v1/notifications"
     },
     {
         method: "PATCH",
         path: "/notifications/:notificationId/read",
         service: "notification",
         auth: "required",
-        upstreamPath: (c): string => `/notifications/${param(c, "notificationId")}/read`
+        upstreamPath: (c): string => `/api/v1/notifications/${param(c, "notificationId")}/read`
     },
     {
         method: "GET",

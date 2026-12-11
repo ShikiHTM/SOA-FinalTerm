@@ -24,7 +24,7 @@ import {
     buildPdfAnswers,
     countPdfAnswered,
     PdfAnswerSheet,
-    pdfRowIds
+    resolvePdfQuestions
 } from "../../assessments/components/PdfAnswerSheet";
 import { ExpiredAttempt, type AutoSubmitStatus } from "../components/ExpiredAttempt";
 import { watchAttemptDeadline } from "../utils/attemptDeadline";
@@ -128,7 +128,10 @@ export function Attempt(): ReactNode {
     const buildPayloadAnswers: () => SubmittedAnswerInput[] =
         useCallback((): SubmittedAnswerInput[] => {
             if (content?.content_format === "PDF") {
-                return buildPdfAnswers(pdfRowIds(contest?.assessment?.question_count), answers);
+                return buildPdfAnswers(
+                    resolvePdfQuestions(content.questions, contest?.assessment?.question_count),
+                    answers
+                );
             }
             if (!content?.questions) {
                 return Object.entries(answers).map(
@@ -276,11 +279,13 @@ export function Attempt(): ReactNode {
     }
 
     const isPdf: boolean = content.content_format === "PDF";
-    const rowIds: string[] = pdfRowIds(contest.assessment?.question_count);
+    const pdfQuestions: PublicQuestion[] = isPdf
+        ? resolvePdfQuestions(content.questions, contest.assessment?.question_count)
+        : [];
     const questions: PublicQuestion[] = content.questions ?? [];
-    const totalCount: number = isPdf ? rowIds.length : questions.length;
+    const totalCount: number = isPdf ? pdfQuestions.length : questions.length;
     const answeredCount: number = isPdf
-        ? countPdfAnswered(rowIds, answers)
+        ? countPdfAnswered(pdfQuestions, answers)
         : questions.filter((q: PublicQuestion): boolean => {
               const val: string | string[] | undefined = answers[q.id];
               if (Array.isArray(val)) {
@@ -328,7 +333,7 @@ export function Attempt(): ReactNode {
                     </div>
                     <h1>{contest.title}</h1>
                     <p>
-                        Closes {formatDate(contest.end_time)} Â· Answers are saved locally in this
+                        Closes {formatDate(contest.end_time)} · Answers are saved locally in this
                         browser while you work.
                     </p>
                 </div>
@@ -343,7 +348,7 @@ export function Attempt(): ReactNode {
                 <PdfAnswerSheet
                     pdfUrl={content.pdf_url}
                     title={contest.title}
-                    rowIds={rowIds}
+                    questions={pdfQuestions}
                     answers={answers}
                     onChange={setAnswers}
                     footer={submitFooter}
@@ -354,7 +359,7 @@ export function Attempt(): ReactNode {
                         (question: PublicQuestion, index: number): ReactNode => (
                             <section className="panel attempt-question" key={question.id}>
                                 <p className="eyebrow">
-                                    QUESTION {index + 1} Â· {question.points} PTS Â·{" "}
+                                    QUESTION {index + 1} · {question.points} PTS ·{" "}
                                     {question.question_type}
                                 </p>
                                 <h2>{question.prompt}</h2>

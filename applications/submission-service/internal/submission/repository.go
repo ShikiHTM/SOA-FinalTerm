@@ -44,6 +44,7 @@ type Store interface {
 	MarkGradingFailed(ctx context.Context, submissionID string, now time.Time) error
 	ApplyManualGrades(ctx context.Context, submissionID string, updates []ManualGradeUpdate, graderID string, now time.Time) (Submission, error)
 	List(ctx context.Context, filter ListFilter) (PaginatedSubmissions, error)
+	ListByContest(ctx context.Context, contestID string) ([]Submission, error)
 }
 
 type GormStore struct {
@@ -306,4 +307,19 @@ func (r *GormStore) List(ctx context.Context, filter ListFilter) (PaginatedSubmi
 			TotalPages: totalPages,
 		},
 	}, nil
+}
+
+func (r *GormStore) ListByContest(ctx context.Context, contestID string) ([]Submission, error) {
+	var items []Submission
+	err := r.db.WithContext(ctx).
+		Where("submission_mode = ? AND contest_id = ?", ModeContest, contestID).
+		Order("submitted_at DESC").
+		Find(&items).Error
+	if err != nil {
+		return nil, fmt.Errorf("list contest submissions: %w", err)
+	}
+	if items == nil {
+		return []Submission{}, nil
+	}
+	return items, nil
 }

@@ -16,7 +16,11 @@ import type {
 } from "../../../api/types";
 import { extractErrorMessage } from "../../../data/http/httpClient";
 import { PageTitle } from "../../../shared/context";
-import { buildPdfAnswers, PdfAnswerSheet, pdfRowIds } from "../components/PdfAnswerSheet";
+import {
+    buildPdfAnswers,
+    PdfAnswerSheet,
+    resolvePdfQuestions
+} from "../components/PdfAnswerSheet";
 
 export function Practice(): ReactNode {
     const { assessmentId }: { assessmentId?: string } = useParams();
@@ -66,7 +70,10 @@ export function Practice(): ReactNode {
         }
         const formattedAnswers: SubmittedAnswerInput[] =
             content.content_format === "PDF"
-                ? buildPdfAnswers(pdfRowIds(assessment.question_count), answers)
+                ? buildPdfAnswers(
+                      resolvePdfQuestions(content.questions, assessment.question_count),
+                      answers
+                  )
                 : (content.questions ?? []).map(
             (q: PublicQuestion): SubmittedAnswerInput => {
                 const raw: string | string[] | undefined = answers[q.id];
@@ -156,7 +163,7 @@ export function Practice(): ReactNode {
                 <PdfAnswerSheet
                     pdfUrl={content.pdf_url}
                     title={assessment.title}
-                    rowIds={pdfRowIds(assessment.question_count)}
+                    questions={resolvePdfQuestions(content.questions, assessment.question_count)}
                     answers={answers}
                     onChange={setAnswers}
                     footer={submitButton}

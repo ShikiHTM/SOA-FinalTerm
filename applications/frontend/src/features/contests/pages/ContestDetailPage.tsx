@@ -1,10 +1,12 @@
 import {
     Ban,
+    BarChart3,
     BookOpen,
     CalendarDays,
     ClipboardCheck,
     FileText,
     GraduationCap,
+    Pencil,
     Trash2,
     Users
 } from "lucide-react";
@@ -180,17 +182,31 @@ export function ContestDetail(): ReactNode {
                 </div>
                 {managerView && (
                     <div className="assessment-hero-actions">
+                        <Link
+                            className="button button-small"
+                            to={`/contests/${contest.id}/statistics`}
+                        >
+                            <BarChart3 size={14} /> Statistics
+                        </Link>
                         {contest.status !== "CANCELLED" && clockStatus !== "Ended" && (
-                            <button
-                                className="button button-small"
-                                type="button"
-                                disabled={busy}
-                                onClick={(): void => {
-                                    void handleCancel();
-                                }}
-                            >
-                                <Ban size={14} /> Cancel
-                            </button>
+                            <>
+                                <Link
+                                    className="button button-small"
+                                    to={`/contests/${contest.id}/edit`}
+                                >
+                                    <Pencil size={14} /> Edit
+                                </Link>
+                                <button
+                                    className="button button-small"
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={(): void => {
+                                        void handleCancel();
+                                    }}
+                                >
+                                    <Ban size={14} /> Cancel
+                                </button>
+                            </>
                         )}
                         {clockStatus !== "Ongoing" && (
                             <button

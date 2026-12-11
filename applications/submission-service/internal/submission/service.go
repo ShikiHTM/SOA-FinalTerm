@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"time"
 
 	"applications/submission-service/internal/client"
@@ -541,6 +542,138 @@ func (s *Service) GradeEssays(
 		s.publishGradedNotification(ctx, updated)
 	}
 	return updated, nil
+}
+
+type ScoreDistributionBucket struct {
+	Label      string `json:"label"`
+	MinPercent int    `json:"min_percent"`
+	MaxPercent int    `json:"max_percent"`
+	Count      int    `json:"count"`
+}
+
+type ContestStatistics struct {
+	ContestID         string                    `json:"contest_id"`
+	GroupID           string                    `json:"group_id"`
+	SubmissionPolicy  string                    `json:"submission_policy"`
+	TotalSubmissions  int                       `json:"total_submissions"`
+	ParticipantCount  int                       `json:"participant_count"`
+	GradedCount       int                       `json:"graded_count"`
+	PendingCount      int                       `json:"pending_count"`
+	FailedCount       int                       `json:"failed_count"`
+	MaxPossibleScore  float64                   `json:"max_possible_score"`
+	AverageScore      *float64                  `json:"average_score"`
+	MedianScore       *float64                  `json:"median_score"`
+	HighestScore      *float64                  `json:"highest_score"`
+	LowestScore       *float64                  `json:"lowest_score"`
+	ScoreDistribution []ScoreDistributionBucket `json:"score_distribution"`
+}
+
+func (s *Service) GetContestStatistics(
+	ctx context.Context,
+	actorID, actorRole, contestID string,
+) (ContestStatistics, error) {
+	contestCtx, err := s.upstream.GetContestSubmissionContext(ctx, contestID, actorID)
+	if err != nil {
+		return ContestStatistics{}, mapUpstreamError(
+			err,
+			"CONTEST_NOT_FOUND",
+			"Contest not found.",
+			"CONTEST_SERVICE_UNAVAILABLE",
+			"Failed to verify contest details.",
+		)
+	}
+
+	if err := s.requireGroupManagerOrAdmin(
+		ctx,
+		contestCtx.GroupID,
+		actorID,
+		actorRole,
+		"Group moderator or owner role is required to view contest statistics.",
+	); err != nil {
+		return ContestStatistics{}, err
+	}
+
+	all, err := s.store.ListByContest(ctx, contestID)
+	if err != nil {
+		return ContestStatistics{}, err
+	}
+
+	buckets := []ScoreDistributionBucket{
+		{Label: "0-20%", MinPercent: 0, MaxPercent: 20, Count: 0},
+		{Label: "20-40%", MinPercent: 20, MaxPercent: 40, Count: 0},
+		{Label: "40-60%", MinPercent: 40, MaxPercent: 60, Count: 0},
+		{Label: "60-80%", MinPercent: 60, MaxPercent: 80, Count: 0},
+		{Label: "80-100%", MinPercent: 80, MaxPercent: 100, Count: 0},
+	}
+
+	stats := ContestStatistics{
+		ContestID:         contestCtx.ContestID,
+		GroupID:           contestCtx.GroupID,
+		SubmissionPolicy:  contestCtx.SubmissionPolicy,
+		TotalSubmissions:  len(all),
+		ScoreDistribution: buckets,
+	}
+
+	var scores []float64
+	var scoreSum float64
+	for _, sub := range all {
+		if !sub.IsFinalAttempt {
+			continue
+		}
+		stats.ParticipantCount++
+		if sub.MaxScore > stats.MaxPossibleScore {
+			stats.MaxPossibleScore = RoundScore(sub.MaxScore)
+		}
+		if sub.GradingStatus == StatusFailed {
+			stats.FailedCount++
+			continue
+		}
+		if sub.GradingStatus == StatusGraded && sub.TotalScore != nil {
+			stats.GradedCount++
+			score := RoundScore(*sub.TotalScore)
+			scores = append(scores, score)
+			scoreSum += score
+
+			pct := 0.0
+			if sub.MaxScore > 0 {
+				pct = (*sub.TotalScore / sub.MaxScore) * 100
+			}
+			idx := 4
+			switch {
+			case pct < 20:
+				idx = 0
+			case pct < 40:
+				idx = 1
+			case pct < 60:
+				idx = 2
+			case pct < 80:
+				idx = 3
+			}
+			stats.ScoreDistribution[idx].Count++
+			continue
+		}
+		stats.PendingCount++
+	}
+
+	if len(scores) > 0 {
+		slices.Sort(scores)
+		avg := RoundScore(scoreSum / float64(len(scores)))
+		highest := scores[len(scores)-1]
+		lowest := scores[0]
+		var median float64
+		mid := len(scores) / 2
+		if len(scores)%2 == 1 {
+			median = scores[mid]
+		} else {
+			median = RoundScore((scores[mid-1] + scores[mid]) / 2)
+		}
+		stats.AverageScore = &avg
+		stats.MedianScore = &median
+		stats.HighestScore = &highest
+		stats.LowestScore = &lowest
+	}
+
+	return stats, nil
 }
 
 func (a *Answer) UnmarshalStudentResponse(target any) error {

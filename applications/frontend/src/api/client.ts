@@ -15,6 +15,7 @@ import type {
     AuthResponse,
     ContestParticipationInfo,
     ContestPhase,
+    ContestStatistics,
     ContestStatus,
     ContestSubmissionPolicy,
     ContestSummary,
@@ -570,6 +571,12 @@ export const contestsApi = {
         return api
             .get(`contests/${encodeURIComponent(id)}/participation`)
             .json<ContestParticipationInfo>();
+    },
+
+    getStatistics(id: string): Promise<ContestStatistics> {
+        return api
+            .get(`contests/${encodeURIComponent(id)}/statistics`)
+            .json<ContestStatistics>();
     }
 };
 

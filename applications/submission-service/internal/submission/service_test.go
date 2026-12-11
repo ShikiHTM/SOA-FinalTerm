@@ -279,6 +279,32 @@ func (m *memoryStore) List(_ context.Context, filter ListFilter) (PaginatedSubmi
 	}, nil
 }
 
+func (m *memoryStore) ListByContest(_ context.Context, contestID string) ([]Submission, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var matched []Submission
+	for _, sub := range m.submissions {
+		if sub.SubmissionMode == ModeContest && sub.ContestID != nil && *sub.ContestID == contestID {
+			summary := cloneSubmission(sub)
+			summary.Answers = nil
+			matched = append(matched, summary)
+		}
+	}
+	slices.SortFunc(matched, func(a, b Submission) int {
+		if a.SubmittedAt.After(b.SubmittedAt) {
+			return -1
+		}
+		if a.SubmittedAt.Before(b.SubmittedAt) {
+			return 1
+		}
+		return 0
+	})
+	if matched == nil {
+		return []Submission{}, nil
+	}
+	return matched, nil
+}
+
 type mockUpstream struct {
 	memberships map[string]client.GroupMembership
 	assessments map[string]client.AssessmentSummary
@@ -879,5 +905,160 @@ func TestPracticeSubmissionAndListingAccess(t *testing.T) {
 	h.handler.ServeHTTP(listGroupRec, listGroupReq)
 	if listGroupRec.Code != http.StatusOK {
 		t.Fatalf("expected 200 for moderator group listing, got %d", listGroupRec.Code)
+	}
+}
+
+func TestContestStatisticsAndAccessControl(t *testing.T) {
+	h := newTestHarness()
+	groupID := uuid.NewString()
+	contestID := uuid.NewString()
+	emptyContestID := uuid.NewString()
+	moderatorID := uuid.NewString()
+	memberID := uuid.NewString()
+	u1 := uuid.NewString()
+	u2 := uuid.NewString()
+	u3 := uuid.NewString()
+	u4 := uuid.NewString()
+
+	h.upstream.memberships[groupID+":"+moderatorID] = client.GroupMembership{
+		GroupID:     groupID,
+		UserID:      moderatorID,
+		GroupStatus: "ACTIVE",
+		IsMember:    true,
+		CanManage:   true,
+	}
+	h.upstream.memberships[groupID+":"+memberID] = client.GroupMembership{
+		GroupID:     groupID,
+		UserID:      memberID,
+		GroupStatus: "ACTIVE",
+		IsMember:    true,
+		CanManage:   false,
+	}
+
+	contestCtx := client.ContestSubmissionContext{
+		ContestID:        contestID,
+		GroupID:          groupID,
+		SubmissionPolicy: "MULTIPLE",
+		CanSubmit:        true,
+	}
+	h.upstream.contests[contestID+":"+moderatorID] = contestCtx
+	h.upstream.contests[contestID+":"+memberID] = contestCtx
+	h.upstream.contests[emptyContestID+":"+moderatorID] = client.ContestSubmissionContext{
+		ContestID:        emptyContestID,
+		GroupID:          groupID,
+		SubmissionPolicy: "SINGLE",
+		CanSubmit:        true,
+	}
+
+	unauthReq := httptest.NewRequest(http.MethodGet, "/api/v1/internal/submissions/contests/"+contestID+"/statistics", nil)
+	unauthReq.Header.Set("X-Internal-Secret", h.cfg.InternalServiceSecret)
+	unauthReq.Header.Set("X-User-Id", memberID)
+	unauthReq.Header.Set("X-User-Role", "USER")
+	unauthRec := httptest.NewRecorder()
+	h.handler.ServeHTTP(unauthRec, unauthReq)
+	if unauthRec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for non-manager stats request, got %d", unauthRec.Code)
+	}
+
+	emptyReq := httptest.NewRequest(http.MethodGet, "/api/v1/internal/submissions/contests/"+emptyContestID+"/statistics", nil)
+	emptyReq.Header.Set("X-Internal-Secret", h.cfg.InternalServiceSecret)
+	emptyReq.Header.Set("X-User-Id", moderatorID)
+	emptyReq.Header.Set("X-User-Role", "USER")
+	emptyRec := httptest.NewRecorder()
+	h.handler.ServeHTTP(emptyRec, emptyReq)
+	if emptyRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for empty contest statistics, got %d", emptyRec.Code)
+	}
+	var emptyStats ContestStatistics
+	_ = json.Unmarshal(emptyRec.Body.Bytes(), &emptyStats)
+	if emptyStats.ParticipantCount != 0 || emptyStats.AverageScore != nil || len(emptyStats.ScoreDistribution) != 5 {
+		t.Fatalf("unexpected empty contest stats: %+v", emptyStats)
+	}
+
+	now := time.Now().UTC()
+	score1 := 50.0
+	score2Old := 10.0
+	score2New := 90.0
+	h.store.submissions["s1"] = Submission{
+		ID:             "s1",
+		UserID:         u1,
+		GroupID:        groupID,
+		ContestID:      &contestID,
+		SubmissionMode: ModeContest,
+		GradingStatus:  StatusGraded,
+		TotalScore:     &score1,
+		MaxScore:       100,
+		IsFinalAttempt: true,
+		SubmittedAt:    now,
+	}
+	h.store.submissions["s2-old"] = Submission{
+		ID:             "s2-old",
+		UserID:         u2,
+		GroupID:        groupID,
+		ContestID:      &contestID,
+		SubmissionMode: ModeContest,
+		GradingStatus:  StatusGraded,
+		TotalScore:     &score2Old,
+		MaxScore:       100,
+		IsFinalAttempt: false,
+		SubmittedAt:    now.Add(-time.Minute),
+	}
+	h.store.submissions["s2-new"] = Submission{
+		ID:             "s2-new",
+		UserID:         u2,
+		GroupID:        groupID,
+		ContestID:      &contestID,
+		SubmissionMode: ModeContest,
+		GradingStatus:  StatusGraded,
+		TotalScore:     &score2New,
+		MaxScore:       100,
+		IsFinalAttempt: true,
+		SubmittedAt:    now,
+	}
+	h.store.submissions["s3"] = Submission{
+		ID:             "s3",
+		UserID:         u3,
+		GroupID:        groupID,
+		ContestID:      &contestID,
+		SubmissionMode: ModeContest,
+		GradingStatus:  StatusPendingManual,
+		MaxScore:       100,
+		IsFinalAttempt: true,
+		SubmittedAt:    now,
+	}
+	h.store.submissions["s4"] = Submission{
+		ID:             "s4",
+		UserID:         u4,
+		GroupID:        groupID,
+		ContestID:      &contestID,
+		SubmissionMode: ModeContest,
+		GradingStatus:  StatusFailed,
+		MaxScore:       100,
+		IsFinalAttempt: true,
+		SubmittedAt:    now,
+	}
+
+	statsReq := httptest.NewRequest(http.MethodGet, "/api/v1/internal/submissions/contests/"+contestID+"/statistics", nil)
+	statsReq.Header.Set("X-Internal-Secret", h.cfg.InternalServiceSecret)
+	statsReq.Header.Set("X-User-Id", moderatorID)
+	statsReq.Header.Set("X-User-Role", "USER")
+	statsRec := httptest.NewRecorder()
+	h.handler.ServeHTTP(statsRec, statsReq)
+	if statsRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for contest statistics, got %d: %s", statsRec.Code, statsRec.Body.String())
+	}
+	var stats ContestStatistics
+	_ = json.Unmarshal(statsRec.Body.Bytes(), &stats)
+	if stats.TotalSubmissions != 5 || stats.ParticipantCount != 4 {
+		t.Fatalf("unexpected total/participant counts: %+v", stats)
+	}
+	if stats.GradedCount != 2 || stats.PendingCount != 1 || stats.FailedCount != 1 {
+		t.Fatalf("unexpected grading breakdown: %+v", stats)
+	}
+	if stats.AverageScore == nil || *stats.AverageScore != 70.0 || stats.HighestScore == nil || *stats.HighestScore != 90.0 || stats.LowestScore == nil || *stats.LowestScore != 50.0 {
+		t.Fatalf("unexpected score summary: %+v", stats)
+	}
+	if stats.ScoreDistribution[2].Count != 1 || stats.ScoreDistribution[4].Count != 1 {
+		t.Fatalf("unexpected distribution buckets: %+v", stats.ScoreDistribution)
 	}
 }

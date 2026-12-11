@@ -67,6 +67,7 @@ func NewRouter(cfg config.Config, svc *Service) *gin.Engine {
 		submissions.GET("", handler.listGroup)
 		submissions.GET("/:id", handler.getByID)
 		submissions.PATCH("/:id/grade", handler.gradeEssays)
+		submissions.GET("/contests/:contestId/statistics", handler.contestStatistics)
 	}
 
 	router.NoRoute(func(c *gin.Context) {
@@ -345,6 +346,22 @@ func (h *Handler) gradeEssays(c *gin.Context) {
 	actorID := c.GetString(middleware.ContextKeyActorID)
 	actorRole := c.GetString(middleware.ContextKeyActorRole)
 	result, err := h.service.GradeEssays(c.Request.Context(), actorID, actorRole, submissionID, updates)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, result)
+}
+
+func (h *Handler) contestStatistics(c *gin.Context) {
+	contestID := c.Param("contestId")
+	if _, err := uuid.Parse(contestID); err != nil {
+		writeError(c, BadRequest("VALIDATION_ERROR", "Request validation failed.", "Contest ID must be a valid UUID."))
+		return
+	}
+	actorID := c.GetString(middleware.ContextKeyActorID)
+	actorRole := c.GetString(middleware.ContextKeyActorRole)
+	result, err := h.service.GetContestStatistics(c.Request.Context(), actorID, actorRole, contestID)
 	if err != nil {
 		writeError(c, err)
 		return

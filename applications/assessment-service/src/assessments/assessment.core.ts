@@ -753,13 +753,35 @@ export async function getPublicAssessmentContent(
         const presigned: PresignedUrlResult = await storage.getPresignedPdfUrl(
             assessment.contentS3Key
         );
+        let questions: QuestionPublicItem[] | null = null;
+        if (assessment.answerKeyS3Key !== null) {
+            const answerKey: AnswerKeyDocument = await storage.getJson<AnswerKeyDocument>(
+                assessment.answerKeyS3Key
+            );
+            questions = answerKey.answers.map(
+                (item, index: number): QuestionPublicItem => ({
+                    id: item.question_id,
+                    order: index + 1,
+                    question_type: item.question_type,
+                    prompt: `Question ${index + 1}`,
+                    points: item.points,
+                    options:
+                        item.question_type === QuestionType.SINGLE_CHOICE ||
+                        item.question_type === QuestionType.MULTIPLE_CHOICE
+                            ? ["A", "B", "C", "D"].map(
+                                  (key: string): QuestionOptionDto => ({ key, text: key })
+                              )
+                            : null
+                })
+            );
+        }
         return {
             assessment_id: assessment.id,
             version: assessment.version,
             content_format: AssessmentContentFormat.PDF,
             pdf_url: presigned.url,
             pdf_url_expires_in_seconds: presigned.expiresInSeconds,
-            questions: null
+            questions
         };
     }
 

@@ -15,6 +15,7 @@ import { FavoritesPage } from "./features/assessments/pages/FavoritesPage";
 import { Practice } from "./features/assessments/pages/PracticePage";
 import { Attempt } from "./features/contests/pages/AttemptPage";
 import { ContestDetail } from "./features/contests/pages/ContestDetailPage";
+import { ContestStatisticsPage } from "./features/contests/pages/ContestStatisticsPage";
 import { Contests } from "./features/contests/pages/ContestsPage";
 import { NewContest } from "./features/contests/pages/CreateContestPage";
 import { Dashboard } from "./features/dashboard/pages/DashboardPage";
@@ -284,6 +285,11 @@ export function Application(): ReactNode {
                     <Route path="contests" element={<Contests />} />
                     <Route path="contests/new" element={<NewContest />} />
                     <Route path="contests/:contestId" element={<ContestDetail />} />
+                    <Route path="contests/:contestId/edit" element={<NewContest />} />
+                    <Route
+                        path="contests/:contestId/statistics"
+                        element={<ContestStatisticsPage />}
+                    />
                     <Route path="contests/:contestId/attempt" element={<Attempt />} />
                     <Route path="grading" element={<Navigate to="/groups" replace />} />
                     <Route path="submissions" element={<SubmissionHistory />} />

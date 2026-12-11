@@ -7,7 +7,7 @@ import {
     type ReactNode,
     type SetStateAction
 } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { assessmentsApi, contestsApi, groupsApi } from "../../../api/client";
 import type {
     AssessmentMetadata,
@@ -19,12 +19,26 @@ import type {
 import { extractErrorMessage } from "../../../data/http/httpClient";
 import { canManage, useApp } from "../../../shared/context";
 
+function toDateTimeLocalInput(iso: string): string {
+    const parsed: Date = new Date(iso);
+    if (Number.isNaN(parsed.getTime())) {
+        return "";
+    }
+    const pad = (value: number): string => String(value).padStart(2, "0");
+    return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())}T${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
+}
+
 export function NewContest(): ReactNode {
     const { user }: ReturnType<typeof useApp> = useApp();
+    const { contestId }: { contestId?: string } = useParams();
     const location: ReturnType<typeof useLocation> = useLocation();
     const navigate: ReturnType<typeof useNavigate> = useNavigate();
     const initialGroupId: string = new URLSearchParams(location.search).get("group") ?? "";
 
+    const [existing, setExisting]: [
+        ContestSummary | null,
+        Dispatch<SetStateAction<ContestSummary | null>>
+    ] = useState<ContestSummary | null>(null);
     const [managedGroups, setManagedGroups]: [GroupSummary[], Dispatch<SetStateAction<GroupSummary[]>>] =
         useState<GroupSummary[]>([]);
     const [groupId, setGroupId]: [string, Dispatch<SetStateAction<string>>] =
@@ -58,22 +72,39 @@ export function NewContest(): ReactNode {
 
     useEffect((): void => {
         setLoading(true);
-        void groupsApi
-            .listMine({ page: 1, limit: 100 })
-            .then((res): void => {
+        setError("");
+        void (async (): Promise<void> => {
+            try {
+                const res = await groupsApi.listMine({ page: 1, limit: 100 });
                 const manageable: GroupSummary[] = res.items.filter((item): boolean =>
                     canManage(item, user.system_role)
                 );
                 setManagedGroups(manageable);
-                if (!initialGroupId && manageable.length > 0) {
-                    setGroupId(manageable[0].id);
+                if (contestId) {
+                    const loaded: ContestSummary = await contestsApi.getById(contestId);
+                    setExisting(loaded);
+                    setGroupId(loaded.group_id);
+                    setAssessmentId(loaded.assessment_id);
+                    setTitle(loaded.title);
+                    setDescription(loaded.description);
+                    setVisibility(loaded.visibility);
+                    setPolicy(loaded.submission_policy);
+                    setStatus(loaded.status === "DRAFT" ? "DRAFT" : "PUBLISHED");
+                    setStartAt(toDateTimeLocalInput(loaded.start_time));
+                    setEndAt(toDateTimeLocalInput(loaded.end_time));
+                } else {
+                    setExisting(null);
+                    if (!initialGroupId && manageable.length > 0) {
+                        setGroupId(manageable[0].id);
+                    }
                 }
-            })
-            .catch((reason: unknown): void => {
-                setError(extractErrorMessage(reason, "Unable to load managed groups."));
-            })
-            .finally((): void => setLoading(false));
-    }, [initialGroupId, user.system_role]);
+            } catch (reason: unknown) {
+                setError(extractErrorMessage(reason, "Unable to load contest setup."));
+            } finally {
+                setLoading(false);
+            }
+        })();
+    }, [contestId, initialGroupId, user.system_role]);
 
     useEffect((): void => {
         if (!groupId) {
@@ -112,6 +143,29 @@ export function NewContest(): ReactNode {
         setBusy(true);
         setError("");
         try {
+            if (existing) {
+                const updated: ContestSummary = await contestsApi.update(
+                    existing.id,
+                    existing.phase === "ONGOING"
+                        ? {
+                              title: title.trim(),
+                              description: description.trim(),
+                              visibility,
+                              end_time: new Date(endAt).toISOString()
+                          }
+                        : {
+                              title: title.trim(),
+                              description: description.trim(),
+                              visibility,
+                              start_time: new Date(startAt).toISOString(),
+                              end_time: new Date(endAt).toISOString(),
+                              submission_policy: policy,
+                              status
+                          }
+                );
+                navigate(`/contests/${updated.id}`);
+                return;
+            }
             const created: ContestSummary = await contestsApi.create({
                 group_id: groupId,
                 assessment_id: assessmentId,
@@ -125,7 +179,12 @@ export function NewContest(): ReactNode {
             });
             navigate(`/contests/${created.id}`);
         } catch (reason: unknown) {
-            setError(extractErrorMessage(reason, "Unable to create contest."));
+            setError(
+                extractErrorMessage(
+                    reason,
+                    existing ? "Unable to update contest." : "Unable to create contest."
+                )
+            );
         } finally {
             setBusy(false);
         }
@@ -134,7 +193,7 @@ export function NewContest(): ReactNode {
     if (loading) {
         return <p className="muted">Loading contest setup...</p>;
     }
-    if (managedGroups.length === 0) {
+    if (!existing && managedGroups.length === 0) {
         return (
             <p className="empty">
                 You must be an Owner or Moderator of a group to schedule a contest.
@@ -145,15 +204,24 @@ export function NewContest(): ReactNode {
     const activeGroup: GroupSummary | undefined = managedGroups.find(
         (item): boolean => item.id === groupId
     );
+    const ongoingLock: boolean = Boolean(existing && existing.phase === "ONGOING");
 
     return (
         <div className="contest-create-page page-enter">
             <div className="assessment-breadcrumb">
-                <Link to={activeGroup ? `/groups/${activeGroup.id}` : "/contests"}>
-                    {activeGroup?.name ?? "Contests"}
+                <Link
+                    to={
+                        existing
+                            ? `/contests/${existing.id}`
+                            : activeGroup
+                              ? `/groups/${activeGroup.id}`
+                              : "/contests"
+                    }
+                >
+                    {existing ? existing.title : (activeGroup?.name ?? "Contests")}
                 </Link>
                 <span>/</span>
-                <span>Create contest</span>
+                <span>{existing ? "Edit contest" : "Create contest"}</span>
             </div>
             <header className="assessment-hero">
                 <span className="assessment-hero-icon">
@@ -163,8 +231,12 @@ export function NewContest(): ReactNode {
                     <div className="assessment-hero-label">
                         <span>CONTEST MANAGEMENT</span>
                     </div>
-                    <h1>Create contest</h1>
-                    <p>Bind a group assessment to a scheduled time window and submission policy.</p>
+                    <h1>{existing ? "Edit contest" : "Create contest"}</h1>
+                    <p>
+                        {ongoingLock
+                            ? "Ongoing contests allow updates to title, description, visibility, and end time only."
+                            : "Bind a group assessment to a scheduled time window and submission policy."}
+                    </p>
                 </div>
             </header>
             <form
@@ -181,6 +253,7 @@ export function NewContest(): ReactNode {
                     Group
                     <select
                         required
+                        disabled={Boolean(existing)}
                         value={groupId}
                         onChange={(event): void => setGroupId(event.target.value)}
                     >
@@ -217,6 +290,7 @@ export function NewContest(): ReactNode {
                     Assessment
                     <select
                         required
+                        disabled={Boolean(existing)}
                         value={assessmentId}
                         onChange={(event): void => setAssessmentId(event.target.value)}
                     >
@@ -243,6 +317,7 @@ export function NewContest(): ReactNode {
                         <input
                             type="datetime-local"
                             required
+                            disabled={ongoingLock}
                             value={startAt}
                             onChange={(event): void => setStartAt(event.target.value)}
                         />
@@ -273,6 +348,7 @@ export function NewContest(): ReactNode {
                     <label>
                         Submission policy
                         <select
+                            disabled={ongoingLock}
                             value={policy}
                             onChange={(event): void =>
                                 setPolicy(event.target.value as ContestSubmissionPolicy)
@@ -284,8 +360,9 @@ export function NewContest(): ReactNode {
                     </label>
                 </div>
                 <label>
-                    Initial status
+                    {existing ? "Publication status" : "Initial status"}
                     <select
+                        disabled={ongoingLock}
                         value={status}
                         onChange={(event): void =>
                             setStatus(event.target.value as "PUBLISHED" | "DRAFT")
@@ -300,8 +377,11 @@ export function NewContest(): ReactNode {
                         {error}
                     </p>
                 )}
-                <button className="button primary" disabled={busy || assessments.length === 0}>
-                    {busy ? "Creating..." : "Create contest"}
+                <button
+                    className="button primary"
+                    disabled={busy || (!existing && assessments.length === 0)}
+                >
+                    {busy ? "Saving..." : existing ? "Save changes" : "Create contest"}
                 </button>
             </form>
         </div>

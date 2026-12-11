@@ -726,23 +726,76 @@ export function AdminPage(): ReactNode {
                                     </div>
                                 </div>
                                 <div className="resource-row-actions">
-                                    {record.status !== "CANCELLED" ? (
-                                        <button
-                                            type="button"
-                                            className="button button-small"
-                                            onClick={(): void => {
-                                                setReasonText("");
-                                                setPendingAction({
-                                                    kind: "contest_status",
-                                                    id: record.id,
-                                                    label: `Cancel contest "${record.title}"`,
-                                                    nextStatus: "CANCELLED",
-                                                    requireReason: true
-                                                });
-                                            }}
-                                        >
-                                            Cancel contest
-                                        </button>
+                                    {record.status === "PUBLISHED" ? (
+                                        <>
+                                            <button
+                                                type="button"
+                                                className="button button-small"
+                                                onClick={(): void => {
+                                                    setReasonText("");
+                                                    setPendingAction({
+                                                        kind: "contest_status",
+                                                        id: record.id,
+                                                        label: `Unpublish contest "${record.title}"`,
+                                                        nextStatus: "DRAFT",
+                                                        requireReason: true
+                                                    });
+                                                }}
+                                            >
+                                                Unpublish
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="button button-small"
+                                                onClick={(): void => {
+                                                    setReasonText("");
+                                                    setPendingAction({
+                                                        kind: "contest_status",
+                                                        id: record.id,
+                                                        label: `Cancel contest "${record.title}"`,
+                                                        nextStatus: "CANCELLED",
+                                                        requireReason: true
+                                                    });
+                                                }}
+                                            >
+                                                Cancel contest
+                                            </button>
+                                        </>
+                                    ) : record.status === "DRAFT" ? (
+                                        <>
+                                            <button
+                                                type="button"
+                                                className="button button-small"
+                                                onClick={(): void => {
+                                                    setReasonText("");
+                                                    setPendingAction({
+                                                        kind: "contest_status",
+                                                        id: record.id,
+                                                        label: `Publish contest "${record.title}"`,
+                                                        nextStatus: "PUBLISHED",
+                                                        requireReason: false
+                                                    });
+                                                }}
+                                            >
+                                                Publish
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="button button-small"
+                                                onClick={(): void => {
+                                                    setReasonText("");
+                                                    setPendingAction({
+                                                        kind: "contest_status",
+                                                        id: record.id,
+                                                        label: `Cancel contest "${record.title}"`,
+                                                        nextStatus: "CANCELLED",
+                                                        requireReason: true
+                                                    });
+                                                }}
+                                            >
+                                                Cancel contest
+                                            </button>
+                                        </>
                                     ) : (
                                         <button
                                             type="button"
@@ -752,7 +805,7 @@ export function AdminPage(): ReactNode {
                                                 setPendingAction({
                                                     kind: "contest_status",
                                                     id: record.id,
-                                                    label: `Publish contest "${record.title}"`,
+                                                    label: `Republish contest "${record.title}"`,
                                                     nextStatus: "PUBLISHED",
                                                     requireReason: false
                                                 });

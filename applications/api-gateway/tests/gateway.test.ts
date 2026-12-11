@@ -332,7 +332,7 @@ describe("api-gateway", (): void => {
                     }
                 };
             }
-            if (req.path === `/notifications/${NOTIFICATION_ID}/read`) {
+            if (req.path === `/api/v1/notifications/${NOTIFICATION_ID}/read`) {
                 assert.equal(req.headers["x-user-id"], USER_1_ID);
                 assert.equal(req.headers["x-internal-secret"], undefined);
                 return { status: 204 };

@@ -978,15 +978,15 @@ export function ProfilesPage({
         return (
             <div className="guest-page">
                 <header className="top guest-header">
-                    <Link className="brand" to="/discover" aria-label="LMS - Discover">
+                    <Link className="brand" to="/discover" aria-label="Quizzible - Discover">
                         <span className="brand-icon">
                             <BookOpen size={19} strokeWidth={2.2} />
                         </span>
                         <span className="brand-name">
-                            lms<span>.</span>
+                            quizzible<span>.</span>
                         </span>
                     </Link>
-                    <span className="top-subtitle">Learning Workspace</span>
+                    <span className="top-subtitle">Contest & Assessment</span>
                     <div className="top-right guest-header-actions">
                         {themeControl}
                         <Link className="button primary" to="/login">

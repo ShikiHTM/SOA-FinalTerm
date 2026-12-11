@@ -922,6 +922,24 @@ describe("assessment-service ORM, hardened S3 storage, CRUD, favorites, internal
         assert.equal(mappedDoc.version, 2);
         assert.equal(mappedDoc.total_points, 10);
 
+        const mappedContentRes: Response = await app.request(
+            `/api/v1/internal/assessments/${createdPdf.id}/content`,
+            {
+                headers: {
+                    "X-Internal-Secret": env.internalServiceSecret,
+                    "X-User-Id": memberId,
+                    "X-User-Role": UserSystemRole.USER
+                }
+            }
+        );
+        assert.equal(mappedContentRes.status, 200);
+        const mappedContent: AssessmentContentResponse =
+            (await mappedContentRes.json()) as AssessmentContentResponse;
+        assert.equal(mappedContent.questions?.length, 2);
+        assert.equal(mappedContent.questions?.[0].id, "1");
+        assert.equal(mappedContent.questions?.[0].options?.length, 4);
+        assert.equal("correct_answer" in (mappedContent.questions?.[0] ?? {}), false);
+
         const replacePdfForm: FormData = new FormData();
         replacePdfForm.set("title", "Calculus PDF Final v3");
         replacePdfForm.set(

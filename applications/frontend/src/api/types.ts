@@ -305,6 +305,30 @@ export interface AdminContestRecord extends ContestSummary {
     moderated_at: string | null;
 }
 
+export interface ScoreDistributionBucket {
+    label: string;
+    min_percent: number;
+    max_percent: number;
+    count: number;
+}
+
+export interface ContestStatistics {
+    contest_id: string;
+    group_id: string;
+    submission_policy: ContestSubmissionPolicy;
+    total_submissions: number;
+    participant_count: number;
+    graded_count: number;
+    pending_count: number;
+    failed_count: number;
+    max_possible_score: number;
+    average_score: number | null;
+    median_score: number | null;
+    highest_score: number | null;
+    lowest_score: number | null;
+    score_distribution: ScoreDistributionBucket[];
+}
+
 export interface SubmittedAnswerInput {
     question_id: string;
     question_type?: QuestionType;

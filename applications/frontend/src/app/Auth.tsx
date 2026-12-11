@@ -92,13 +92,13 @@ export function Auth({
         <main className="login page-enter">
             <div className="login-header">
                 <Link className="brand" to="/discover">
-                    <span className="brand-icon">L</span> LMS
+                    <span className="brand-icon">Q</span> Quizzible
                 </Link>
                 <ThemeToggle theme={theme} onToggle={onToggleTheme} />
             </div>
             <div className="login-grid">
                 <section>
-                    <p className="eyebrow">LEARNING WORKSPACE</p>
+                    <p className="eyebrow">CONTEST & ASSESSMENT</p>
                     <h1>
                         Learn together.
                         <br />
